@@ -151,7 +151,7 @@ function localAssistantAnswer(prompt, code) {
   const text = prompt.trim();
   const lowered = text.toLowerCase();
   if (/(你好|hello|hi|hey)/i.test(text)) {
-    return { message: "你好，我是 PyCraft 自研助手。可以帮你编写、解释或调试 Python 项目。" };
+    return { message: "你好，我是 PyCraft 本地规则助手。当前版本使用规则和模板，不是语言模型。" };
   }
   if (/(解释|说明|explain)/i.test(text)) {
     if (!code.trim()) return { message: "当前编辑器还没有代码。你可以先描述想创建的项目。" };
@@ -281,7 +281,7 @@ function sendPrompt() {
     <div class="assistant-message">
       <div class="assistant-avatar">P</div>
       <div>
-        <div class="message-meta">PyCraft AI <span>本地助手</span></div>
+        <div class="message-meta">PyCraft 代码助手 <span>规则版</span></div>
         <p>${escapeHtml(result.message)}</p>
         ${applyButton}
       </div>
