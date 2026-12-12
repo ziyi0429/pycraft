@@ -11,11 +11,11 @@ const chatMessages = document.getElementById("chatMessages");
 const projectName = document.getElementById("projectName");
 const fileDot = document.querySelector(".file-dot");
 const sendButton = document.getElementById("sendPrompt");
-const MODEL_ID = "Qwen2.5-Coder-0.5B-Instruct-q4f16_1-MLC";
-const WEBLLM_MODULE = "https://esm.run/@mlc-ai/web-llm@0.2.89";
+const MODEL_ID = "onnx-community/Qwen3-0.6B-ONNX";
 let storageWarningShown = false;
-let modelEngine;
-let modelLoading;
+let modelWorker;
+let requestId = 0;
+const pendingRequests = new Map();
 const conversation = [{
   role: "system",
   content: "你是 PyCraft 的 Python 编程助手。用中文回答。用户要代码时，提供可运行、带必要说明的 Python 代码，并使用 ```python 代码块。不要声称已运行代码。",
@@ -156,35 +156,45 @@ document.querySelectorAll(".panel-tab").forEach((tab) => {
   tab.addEventListener("click", () => showPanel(tab.dataset.output));
 });
 
-async function getLocalModel(statusElement) {
-  if (!navigator.gpu) {
-    throw new Error("此浏览器不支持 WebGPU。请使用新版 Chrome 或 Edge，并启用硬件加速。");
-  }
-  if (!modelLoading && !modelEngine) {
-    modelLoading = (async () => {
-      statusElement.textContent = "检查可用的图形设备…";
-      if (!await navigator.gpu.requestAdapter()) {
-        throw new Error("没有可用的 WebGPU 图形设备，请启用浏览器硬件加速后重试。");
-      }
-      statusElement.textContent = "连接模型加载器…";
-      const { CreateWebWorkerMLCEngine } = await import(WEBLLM_MODULE);
-      const worker = new Worker(new URL("webllm-worker.js", appScriptUrl), { type: "module" });
-      try {
-        modelEngine = await CreateWebWorkerMLCEngine(worker, MODEL_ID, {
-          initProgressCallback: (progress) => {
-            statusElement.textContent = progress.text || "正在加载本地模型…";
-          },
-        });
-        return modelEngine;
-      } catch (error) {
-        worker.terminate();
-        throw error;
-      }
-    })().finally(() => {
-      modelLoading = null;
-    });
-  }
-  return modelEngine || modelLoading;
+function getModelWorker() {
+  if (modelWorker) return modelWorker;
+  modelWorker = new Worker(new URL("model-worker.js", appScriptUrl), { type: "module" });
+  modelWorker.onmessage = ({ data }) => {
+    const pending = pendingRequests.get(data.requestId);
+    if (!pending) return;
+    if (data.type === "status") {
+      pending.statusElement.textContent = data.message;
+    } else if (data.type === "token") {
+      pending.answer += data.text;
+      pending.responseElement.textContent = pending.answer;
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    } else if (data.type === "done") {
+      pendingRequests.delete(data.requestId);
+      if (data.error) pending.reject(new Error(data.error));
+      else pending.resolve(pending.answer);
+    }
+  };
+  modelWorker.onerror = (event) => {
+    const message = event.message || "请检查网络或设备可用内存";
+    for (const pending of pendingRequests.values()) {
+      pending.reject(new Error(`本地模型运行失败：${message}`));
+    }
+    pendingRequests.clear();
+    modelWorker.terminate();
+    modelWorker = null;
+  };
+  return modelWorker;
+}
+
+function generateWithLocalModel(messages, responseElement) {
+  const id = ++requestId;
+  const statusElement = responseElement;
+  const worker = getModelWorker();
+  return new Promise((resolve, reject) => {
+    pendingRequests.set(id, { resolve, reject, statusElement, responseElement, answer: "" });
+    statusElement.textContent = "正在准备本地模型（首次加载需要下载模型文件）…";
+    worker.postMessage({ requestId: id, messages });
+  });
 }
 
 function createAssistantMessage() {
@@ -193,7 +203,7 @@ function createAssistantMessage() {
   message.innerHTML = `
     <div class="assistant-avatar">P</div>
     <div>
-      <div class="message-meta">PyCraft 本地模型 <span>Qwen2.5-Coder 0.5B</span></div>
+      <div class="message-meta">PyCraft 本地模型 <span>Qwen3 0.6B</span></div>
       <div class="assistant-response">准备加载模型…</div>
     </div>`;
   chatMessages.append(message);
@@ -251,9 +261,6 @@ async function sendPrompt() {
   let userMessageAdded = false;
 
   try {
-    responseElement.textContent = "检查浏览器 WebGPU…";
-    const engine = await getLocalModel(responseElement);
-    responseElement.textContent = "正在生成…";
     const code = codeEditor.value.trim().slice(-4000);
     const userContent = code
       ? `${prompt}\n\n当前编辑器代码：\n\`\`\`python\n${code}\n\`\`\``
@@ -261,19 +268,7 @@ async function sendPrompt() {
     while (conversation.length > 3) conversation.splice(1, 2);
     conversation.push({ role: "user", content: userContent });
     userMessageAdded = true;
-    const chunks = await engine.chat.completions.create({
-      messages: conversation,
-      model: MODEL_ID,
-      stream: true,
-      temperature: 0.3,
-      max_tokens: 768,
-    });
-    let answer = "";
-    for await (const chunk of chunks) {
-      answer += chunk.choices[0]?.delta?.content || "";
-      responseElement.textContent = answer;
-      chatMessages.scrollTop = chatMessages.scrollHeight;
-    }
+    const answer = await generateWithLocalModel(conversation, responseElement);
     renderAssistantAnswer(responseElement, answer);
     conversation.push({ role: "assistant", content: answer });
     addApplyCodeButton(responseElement, answer);
