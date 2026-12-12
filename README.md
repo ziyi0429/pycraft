@@ -1,7 +1,7 @@
 # pycraft
 在线 Python 编程工作台
 
-PyCraft 是一个轻量级的在线 Python 工作台，包含代码编辑器、终端运行结果和本地规则版代码助手。当前助手不是 AI 模型。
+PyCraft 是一个轻量级的在线 Python 工作台，包含代码编辑器、终端运行结果和浏览器本地代码模型。
 
 ## 在线体验
 
@@ -20,13 +20,15 @@ python3 server.py
 
 - Python 代码编辑与保存
 - 浏览器内运行 Python，并显示标准输出、错误和退出码
-- 本地规则助手：按内置模板生成待办应用、猜数字游戏和计算器
+- 浏览器内的 Qwen2.5-Coder 0.5B 量化模型，支持代码对话和生成
 - 代码解释、优化建议和测试辅助
 - 深色主题与浅色主题
 
-当前代码助手只使用本地规则与模板，不会调用第三方 AI 服务，也不具备语言模型的理解和生成能力。
+模型在首次使用时从公开模型仓库下载（数百 MB）并缓存在浏览器中。推理在本地设备运行，提示和代码不会发送到推理 API，也不需要 API 密钥；需要支持 WebGPU 的新版 Chrome 或 Edge。浏览器需能访问 esm.run、Hugging Face 和 raw.githubusercontent.com 来加载运行时与模型文件。
 
 GitHub Pages 提供静态托管，不会部署 `server.py`；在线版不使用服务器端 Python 执行 API。Pyodide 核心运行时由 GitHub Actions 从 [Pyodide GitHub Release](https://github.com/pyodide/pyodide/releases/tag/0.27.7) 下载并随站点发布，遵循其 MPL-2.0 许可证。
+
+`training/` 中另附从零初始化的 PyCraftGPT 实验训练代码；它与网站当前使用的预训练 Qwen 模型不同，尚未训练，也不参与在线推理。
 
 ## 测试
 

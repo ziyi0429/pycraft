@@ -378,6 +378,20 @@ button { color: inherit; }
   font-weight: 700;
 }
 .assistant-message p { margin: 5px 0 0; color: #c7c7ce; }
+.assistant-response { margin-top: 5px; color: #c7c7ce; white-space: pre-wrap; overflow-wrap: anywhere; }
+.assistant-response pre {
+  max-width: 100%;
+  overflow: auto;
+  margin: 8px 0;
+  padding: 9px;
+  border: 1px solid #2b2b30;
+  border-radius: 6px;
+  background: #0d0d10;
+  color: #d4d4d8;
+  font: 11px/1.6 "SFMono-Regular", Consolas, monospace;
+  white-space: pre;
+}
+.assistant-response code { font: inherit; }
 .message-meta { color: #ededf0; font-weight: 650; }
 .message-meta span { color: #71717a; font-size: 9px; font-weight: 400; margin-left: 4px; }
 .apply-code {
@@ -425,6 +439,7 @@ button { color: inherit; }
   color: #062515;
   cursor: pointer;
 }
+.prompt-area button:disabled { opacity: .6; cursor: wait; }
 .prompt-area button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
 
 .toast {

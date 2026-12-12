@@ -10,7 +10,16 @@ const promptInput = document.getElementById("promptInput");
 const chatMessages = document.getElementById("chatMessages");
 const projectName = document.getElementById("projectName");
 const fileDot = document.querySelector(".file-dot");
+const sendButton = document.getElementById("sendPrompt");
+const MODEL_ID = "Qwen2.5-Coder-0.5B-Instruct-q4f16_1-MLC";
+const WEBLLM_MODULE = "https://esm.run/@mlc-ai/web-llm@0.2.89";
 let storageWarningShown = false;
+let modelEngine;
+let modelLoading;
+const conversation = [{
+  role: "system",
+  content: "你是 PyCraft 的 Python 编程助手。用中文回答。用户要代码时，提供可运行、带必要说明的 Python 代码，并使用 ```python 代码块。不要声称已运行代码。",
+}];
 
 function readStorage(key) {
   try {
@@ -147,146 +156,137 @@ document.querySelectorAll(".panel-tab").forEach((tab) => {
   tab.addEventListener("click", () => showPanel(tab.dataset.output));
 });
 
-function localAssistantAnswer(prompt, code) {
-  const text = prompt.trim();
-  const lowered = text.toLowerCase();
-  if (/(你好|hello|hi|hey)/i.test(text)) {
-    return { message: "你好，我是 PyCraft 本地规则助手。当前版本使用规则和模板，不是语言模型。" };
+async function getLocalModel(statusElement) {
+  if (!navigator.gpu) {
+    throw new Error("此浏览器不支持 WebGPU。请使用新版 Chrome 或 Edge，并启用硬件加速。");
   }
-  if (/(解释|说明|explain)/i.test(text)) {
-    if (!code.trim()) return { message: "当前编辑器还没有代码。你可以先描述想创建的项目。" };
-    const lines = code.split("\n").filter((line) => line.trim());
-    const functions = [...code.matchAll(/^def\s+([A-Za-z_][A-Za-z0-9_]*)/gm)].map((match) => match[1]);
-    const classes = [...code.matchAll(/^class\s+([A-Za-z_][A-Za-z0-9_]*)/gm)].map((match) => match[1]);
-    const summary = [`这段代码共有 ${lines.length} 行有效代码。`];
-    if (functions.length) summary.push(`包含函数：${functions.slice(0, 8).join("、")}。`);
-    if (classes.length) summary.push(`包含类：${classes.slice(0, 8).join("、")}。`);
-    if (!functions.length && !classes.length) summary.push("主要由顺序执行的语句组成。");
-    return { message: summary.join(" ") };
+  if (!modelLoading && !modelEngine) {
+    modelLoading = (async () => {
+      statusElement.textContent = "检查可用的图形设备…";
+      if (!await navigator.gpu.requestAdapter()) {
+        throw new Error("没有可用的 WebGPU 图形设备，请启用浏览器硬件加速后重试。");
+      }
+      statusElement.textContent = "连接模型加载器…";
+      const { CreateWebWorkerMLCEngine } = await import(WEBLLM_MODULE);
+      const worker = new Worker(new URL("webllm-worker.js", appScriptUrl), { type: "module" });
+      try {
+        modelEngine = await CreateWebWorkerMLCEngine(worker, MODEL_ID, {
+          initProgressCallback: (progress) => {
+            statusElement.textContent = progress.text || "正在加载本地模型…";
+          },
+        });
+        return modelEngine;
+      } catch (error) {
+        worker.terminate();
+        throw error;
+      }
+    })().finally(() => {
+      modelLoading = null;
+    });
   }
-  if (/(todo|待办|任务)/i.test(text)) {
-    return {
-      message: "我已经为你生成了一个待办任务小项目。",
-      code: `tasks = []
-
-
-def add_task(title: str) -> None:
-    tasks.append({"title": title, "done": False})
-    print(f"已添加: {title}")
-
-
-def list_tasks() -> None:
-    if not tasks:
-        print("暂无任务")
-        return
-    for index, task in enumerate(tasks, start=1):
-        status = "✓" if task["done"] else "○"
-        print(f"{index}. {status} {task['title']}")
-
-
-def complete_task(index: int) -> None:
-    task = tasks[index - 1]
-    task["done"] = True
-    print(f"已完成: {task['title']}")
-
-
-add_task("学习 Python")
-add_task("用 PyCraft 做一个项目")
-list_tasks()
-complete_task(1)
-list_tasks()
-`,
-    };
-  }
-  if (/(猜数字|guess)/i.test(text)) {
-    return {
-      message: "已生成一个包含输入校验的猜数字游戏。",
-      code: `import random
-
-answer = random.randint(1, 100)
-attempts = 0
-
-print("我想了一个 1 到 100 之间的数字。")
-while True:
-    try:
-        guess = int(input("请输入数字："))
-    except ValueError:
-        print("请输入整数！")
-        continue
-
-    attempts += 1
-    if guess < answer:
-        print("太小了，再试一次。")
-    elif guess > answer:
-        print("太大了，再试一次。")
-    else:
-        print(f"答对了！你用了 {attempts} 次。")
-        break
-`,
-    };
-  }
-  if (/(计算器|calculator)/i.test(text)) {
-    return {
-      message: "已生成一个支持加减乘除的计算器。",
-      code: `def calculate(a: float, op: str, b: float) -> float:
-    operations = {
-        "+": lambda: a + b,
-        "-": lambda: a - b,
-        "*": lambda: a * b,
-        "/": lambda: a / b,
-    }
-    if op not in operations:
-        raise ValueError("不支持的运算符")
-    if op == "/" and b == 0:
-        raise ZeroDivisionError("除数不能为零")
-    return operations[op]()
-
-
-print(calculate(12, "+", 8))
-print(calculate(12, "*", 3))
-`,
-    };
-  }
-  if (/(测试|test)/i.test(text)) {
-    const source = code || "def add(a, b):\n    return a + b\n";
-    return {
-      message: "我在代码末尾添加了一个最小断言示例。",
-      code: `${source}\n\n# 示例断言\nassert add(1, 2) == 3\nprint('测试通过')\n`,
-    };
-  }
-  if (/(优化|重构|optimize|refactor)/i.test(text)) {
-    return {
-      message: "优化建议：使用清晰的函数和类型提示，避免重复计算，处理异常输入，并为关键逻辑添加测试。",
-    };
-  }
-  return {
-    message: "我可以帮你生成待办应用、猜数字游戏或计算器，也可以解释、优化或为当前代码添加测试。",
-  };
+  return modelEngine || modelLoading;
 }
 
-function sendPrompt() {
+function createAssistantMessage() {
+  const message = document.createElement("div");
+  message.className = "assistant-message";
+  message.innerHTML = `
+    <div class="assistant-avatar">P</div>
+    <div>
+      <div class="message-meta">PyCraft 本地模型 <span>Qwen2.5-Coder 0.5B</span></div>
+      <div class="assistant-response">准备加载模型…</div>
+    </div>`;
+  chatMessages.append(message);
+  return message.querySelector(".assistant-response");
+}
+
+function addApplyCodeButton(responseElement, answer) {
+  const codeBlock = answer.match(/```(?:python|py)\s*\n([\s\S]*?)```/i);
+  if (!codeBlock) return;
+  const button = document.createElement("button");
+  button.className = "apply-code";
+  button.textContent = "应用到编辑器";
+  button.dataset.generatedCode = encodeURIComponent(codeBlock[1].trim());
+  responseElement.parentElement.append(button);
+}
+
+function renderAssistantAnswer(responseElement, answer) {
+  const codeBlock = answer.match(/```(?:python|py)\s*\n([\s\S]*?)```/i);
+  if (!codeBlock) {
+    responseElement.textContent = answer || "模型没有返回内容，请重试。";
+    return;
+  }
+
+  const before = answer.slice(0, codeBlock.index).trim();
+  const after = answer.slice(codeBlock.index + codeBlock[0].length).trim();
+  responseElement.replaceChildren();
+  if (before) responseElement.append(document.createTextNode(`${before}\n`));
+  const pre = document.createElement("pre");
+  const code = document.createElement("code");
+  code.textContent = codeBlock[1].trim();
+  pre.append(code);
+  responseElement.append(pre);
+  if (after) responseElement.append(document.createTextNode(`\n${after}`));
+}
+
+async function sendPrompt() {
   const prompt = promptInput.value.trim();
-  if (!prompt) return;
+  if (!prompt) {
+    showToast("先描述一下你想构建的项目");
+    return;
+  }
+  if (prompt.length > 2000) {
+    showToast("问题太长，请控制在 2000 个字符以内");
+    return;
+  }
 
   chatMessages.insertAdjacentHTML("beforeend", `<div class="user-message"><p>${escapeHtml(prompt)}</p></div>`);
   promptInput.value = "";
-  chatMessages.scrollTop = chatMessages.scrollHeight;
   showPanel("chat");
 
-  const result = localAssistantAnswer(prompt, codeEditor.value);
-  const applyButton = result.code
-    ? `<button class="apply-code" data-generated-code="${encodeURIComponent(result.code)}">应用到编辑器</button>`
-    : "";
-  chatMessages.insertAdjacentHTML("beforeend", `
-    <div class="assistant-message">
-      <div class="assistant-avatar">P</div>
-      <div>
-        <div class="message-meta">PyCraft 代码助手 <span>规则版</span></div>
-        <p>${escapeHtml(result.message)}</p>
-        ${applyButton}
-      </div>
-    </div>`);
+  const responseElement = createAssistantMessage();
   chatMessages.scrollTop = chatMessages.scrollHeight;
+  sendButton.disabled = true;
+  promptInput.disabled = true;
+  let userMessageAdded = false;
+
+  try {
+    responseElement.textContent = "检查浏览器 WebGPU…";
+    const engine = await getLocalModel(responseElement);
+    responseElement.textContent = "正在生成…";
+    const code = codeEditor.value.trim().slice(-4000);
+    const userContent = code
+      ? `${prompt}\n\n当前编辑器代码：\n\`\`\`python\n${code}\n\`\`\``
+      : prompt;
+    while (conversation.length > 3) conversation.splice(1, 2);
+    conversation.push({ role: "user", content: userContent });
+    userMessageAdded = true;
+    const chunks = await engine.chat.completions.create({
+      messages: conversation,
+      model: MODEL_ID,
+      stream: true,
+      temperature: 0.3,
+      max_tokens: 768,
+    });
+    let answer = "";
+    for await (const chunk of chunks) {
+      answer += chunk.choices[0]?.delta?.content || "";
+      responseElement.textContent = answer;
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+    renderAssistantAnswer(responseElement, answer);
+    conversation.push({ role: "assistant", content: answer });
+    addApplyCodeButton(responseElement, answer);
+  } catch (error) {
+    responseElement.classList.add("console-error");
+    responseElement.textContent = `本地模型加载或生成失败：${error.message}`;
+    if (userMessageAdded) conversation.pop();
+  } finally {
+    sendButton.disabled = false;
+    promptInput.disabled = false;
+    promptInput.focus();
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+  }
 }
 
 chatMessages.addEventListener("click", (event) => {
