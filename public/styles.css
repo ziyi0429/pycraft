@@ -148,6 +148,7 @@ button { color: inherit; }
 
 .workspace {
   height: calc(100vh - 56px);
+  height: calc(100dvh - 56px);
   display: grid;
   grid-template-columns: 48px 190px minmax(300px, 1fr) 360px;
 }
@@ -272,9 +273,16 @@ button { color: inherit; }
   overflow: auto;
 }
 
-.right-panel { border-right: 0; background: #111114; overflow: hidden; }
+.right-panel {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 0;
+  background: #111114;
+  overflow: hidden;
+}
 .panel-tabs {
-  height: 38px;
+  flex: 0 0 38px;
   display: flex;
   align-items: center;
   border-bottom: 1px solid var(--border-soft);
@@ -312,7 +320,7 @@ button { color: inherit; }
   font-size: 16px;
 }
 
-.console-view { height: calc(100% - 38px); flex-direction: column; }
+.console-view { min-height: 0; flex: 1 1 0; flex-direction: column; }
 .console-view:not([hidden]) { display: flex; }
 .console-toolbar {
   height: 34px;
@@ -342,7 +350,7 @@ button { color: inherit; }
 .console-error { color: #fb7185; }
 .console-success { color: var(--green); }
 
-.chat-view { height: calc(100% - 38px); min-height: 0; flex-direction: column; }
+.chat-view { min-height: 0; flex: 1 1 0; flex-direction: column; }
 .chat-view:not([hidden]) { display: flex; }
 .chat-messages {
   flex: 1 1 auto;
