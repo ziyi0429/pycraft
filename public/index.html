@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#09090b" />
+    <title>PyCraft - AI Python 工作台</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2324c277'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-size='38' font-family='Georgia' font-weight='700' fill='%23062515'%3EP%3C/text%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="ambient ambient-one"></div>
+    <div class="ambient ambient-two"></div>
+
+    <header class="topbar">
+      <button class="brand" id="brandButton" aria-label="返回欢迎页">
+        <span class="brand-mark">P</span>
+        <span>PyCraft</span>
+        <span class="beta">BETA</span>
+      </button>
+
+      <div class="project-name">
+        <span class="status-dot"></span>
+        <input id="projectName" value="untitled.py" aria-label="项目名称" />
+      </div>
+
+      <div class="top-actions">
+        <button class="icon-button" id="themeButton" aria-label="切换主题" title="切换主题">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36A7 7 0 0 1 12 3Z"/></svg>
+        </button>
+        <button class="icon-button" id="shareButton" aria-label="分享项目" title="分享项目">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a3 3 0 1 0-2.83-4A3 3 0 0 0 18 8ZM6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6Zm12 0a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM8.7 16.2l6.6-3.4M8.7 7.8l6.6 3.4"/></svg>
+        </button>
+        <button class="run-button" id="runButton">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7V5Z"/></svg>
+          <span>运行</span>
+          <kbd>⌘ ↵</kbd>
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <aside class="sidebar" aria-label="项目工具">
+        <button class="side-button active" data-panel="files" title="文件">
+          <svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3V7Zm0 0V5h7l2 2"/></svg>
+        </button>
+        <button class="side-button" data-panel="search" title="搜索">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>
+        </button>
+        <button class="side-button" data-panel="settings" title="设置">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-1.42 1.42-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V20h-2v-.48A1.7 1.7 0 0 0 12.4 18a1.7 1.7 0 0 0-1.88.34l-.06.06-1.42-1.42.06-.06A1.7 1.7 0 0 0 9.44 15a1.7 1.7 0 0 0-1.56-1.03H7.4v-2h.48A1.7 1.7 0 0 0 9.44 10.94a1.7 1.7 0 0 0-.34-1.88l-.06-.06 1.42-1.42.06.06A1.7 1.7 0 0 0 12.4 8a1.7 1.7 0 0 0 1.03-1.56V6h2v.48A1.7 1.7 0 0 0 16.46 8a1.7 1.7 0 0 0 1.88-.34l.06-.06 1.42 1.42-.06.06A1.7 1.7 0 0 0 19.4 10.94 1.7 1.7 0 0 0 20.96 12h.48v2h-.48A1.7 1.7 0 0 0 19.4 15Z"/></svg>
+        </button>
+      </aside>
+
+      <aside class="explorer">
+        <div class="explorer-header">
+          <span>资源管理器</span>
+          <button id="newFileButton" title="新建文件">+</button>
+        </div>
+        <div class="file-row active" id="mainFileRow">
+          <svg viewBox="0 0 24 24"><path d="M14 3H6v18h12V7l-4-4Z"/><path d="M14 3v4h4"/></svg>
+          <span id="fileName">main.py</span>
+          <span class="file-dot"></span>
+        </div>
+      </aside>
+
+      <section class="editor-panel">
+        <div class="tabs">
+          <button class="tab active">
+            <span class="python-icon">Py</span>
+            <span id="tabFileName">main.py</span>
+            <span class="tab-close">×</span>
+          </button>
+        </div>
+        <div class="editor-wrap">
+          <div class="line-numbers" id="lineNumbers" aria-hidden="true">1</div>
+          <textarea id="codeEditor" spellcheck="false" aria-label="Python 代码编辑器">def greet(name):
+    return f"Hello, {name}!"
+
+
+print(greet("PyCraft"))</textarea>
+        </div>
+      </section>
+
+      <section class="right-panel">
+        <div class="panel-tabs">
+          <button class="panel-tab active" data-output="console">终端</button>
+          <button class="panel-tab" data-output="chat">AI 助手 <span class="ai-badge">本地</span></button>
+          <button class="collapse-button" id="collapseButton" title="收起面板">−</button>
+        </div>
+
+        <div class="console-view" id="consoleView">
+          <div class="console-toolbar">
+            <span id="consoleStatus">就绪</span>
+            <button id="clearConsole">清空</button>
+          </div>
+          <div class="console-output" id="consoleOutput">
+            <span class="muted">准备运行 Python 项目。</span>
+          </div>
+        </div>
+
+        <div class="chat-view" id="chatView" hidden>
+          <div class="chat-messages" id="chatMessages">
+            <div class="assistant-message">
+              <div class="assistant-avatar">P</div>
+              <div>
+                <div class="message-meta">PyCraft AI <span>本地助手</span></div>
+                <p>告诉我你想做什么项目，我可以帮你生成代码、解释逻辑或添加测试。</p>
+              </div>
+            </div>
+          </div>
+          <div class="prompt-area">
+            <textarea id="promptInput" rows="3" placeholder="描述你想构建的 Python 项目..."></textarea>
+            <button id="sendPrompt" aria-label="发送">
+              <svg viewBox="0 0 24 24"><path d="m5 12 14-7-5 14-2-5-7-2Z"/></svg>
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div class="toast" id="toast" role="status"></div>
+    <script src="/app.js"></script>
+  </body>
+</html>
