@@ -10,6 +10,30 @@ const promptInput = document.getElementById("promptInput");
 const chatMessages = document.getElementById("chatMessages");
 const projectName = document.getElementById("projectName");
 const fileDot = document.querySelector(".file-dot");
+let storageWarningShown = false;
+
+function readStorage(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    warnStorageUnavailable();
+    return null;
+  }
+}
+
+function writeStorage(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    warnStorageUnavailable();
+  }
+}
+
+function warnStorageUnavailable() {
+  if (storageWarningShown) return;
+  storageWarningShown = true;
+  showToast("浏览器存储不可用，代码和主题不会自动保存");
+}
 
 function escapeHtml(value) {
   return value.replace(/[&<>"']/g, (char) => ({
@@ -22,7 +46,7 @@ function updateLines() {
   lineNumbers.textContent = Array.from({ length: count }, (_, i) => i + 1).join("\n");
   lineNumbers.scrollTop = codeEditor.scrollTop;
   fileDot.classList.add("changed");
-  localStorage.setItem("pycraft-code", codeEditor.value);
+  writeStorage("pycraft-code", codeEditor.value);
 }
 
 codeEditor.addEventListener("input", updateLines);
@@ -43,7 +67,7 @@ codeEditor.addEventListener("keydown", (event) => {
   }
 });
 
-const savedCode = localStorage.getItem("pycraft-code");
+const savedCode = readStorage("pycraft-code");
 if (savedCode) codeEditor.value = savedCode;
 updateLines();
 fileDot.classList.remove("changed");
@@ -284,9 +308,9 @@ promptInput.addEventListener("keydown", (event) => {
 
 document.getElementById("themeButton").addEventListener("click", () => {
   document.body.classList.toggle("light");
-  localStorage.setItem("pycraft-theme", document.body.classList.contains("light") ? "light" : "dark");
+  writeStorage("pycraft-theme", document.body.classList.contains("light") ? "light" : "dark");
 });
-if (localStorage.getItem("pycraft-theme") === "light") document.body.classList.add("light");
+if (readStorage("pycraft-theme") === "light") document.body.classList.add("light");
 
 document.getElementById("shareButton").addEventListener("click", async () => {
   try {
