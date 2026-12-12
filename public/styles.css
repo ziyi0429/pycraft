@@ -409,11 +409,10 @@ button { color: inherit; }
   margin: 10px;
   flex: 0 0 auto;
   min-width: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 32px;
-  align-items: end;
-  gap: 8px;
-  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px;
   border: 1px solid #303036;
   border-radius: 8px;
   background: #17171b;
@@ -422,22 +421,22 @@ button { color: inherit; }
 .prompt-area textarea {
   width: 100%;
   min-width: 0;
-  height: 64px;
+  height: 48px;
   resize: none;
   border: 0;
   outline: 0;
   background: transparent;
   color: #e4e4e7;
-  padding: 8px;
+  padding: 6px 7px;
   font-size: 12px;
   line-height: 18px;
 }
 .prompt-area textarea::placeholder { color: #62626b; }
+.prompt-actions { display: flex; justify-content: flex-end; }
 .prompt-area button {
   position: static;
   width: 32px;
   height: 32px;
-  margin-bottom: 4px;
   border: 0;
   border-radius: 6px;
   display: grid;
@@ -504,10 +503,10 @@ body.light .right-panel { background: #fff; }
     right: 0;
     bottom: env(safe-area-inset-bottom, 0px);
     width: 100%;
-    height: min(54vh, 520px);
-    height: min(54dvh, 520px);
-    max-height: 72vh;
-    max-height: 72dvh;
+    height: min(60vh, 560px);
+    height: min(60dvh, 560px);
+    max-height: 82vh;
+    max-height: 82dvh;
     border: 1px solid var(--border);
   }
   .editor-panel { height: 58%; }
