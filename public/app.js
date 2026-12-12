@@ -21,6 +21,20 @@ const conversation = [{
   content: "你是 PyCraft 的 Python 编程助手。用中文回答。用户要代码时，提供可运行、带必要说明的 Python 代码，并使用 ```python 代码块。不要声称已运行代码。",
 }];
 
+function updateVisualViewport() {
+  const viewport = window.visualViewport;
+  const height = viewport?.height ?? window.innerHeight;
+  const offsetTop = viewport?.offsetTop ?? 0;
+  const bottomInset = Math.max(0, window.innerHeight - offsetTop - height);
+  document.documentElement.style.setProperty("--visual-viewport-height", `${height}px`);
+  document.documentElement.style.setProperty("--visual-viewport-bottom", `${bottomInset}px`);
+}
+
+updateVisualViewport();
+window.addEventListener("resize", updateVisualViewport);
+window.visualViewport?.addEventListener("resize", updateVisualViewport);
+window.visualViewport?.addEventListener("scroll", updateVisualViewport);
+
 function readStorage(key) {
   try {
     return localStorage.getItem(key);
