@@ -346,6 +346,51 @@ button { color: inherit; }
   font: 12px/20px "SFMono-Regular", Consolas, monospace;
   white-space: pre-wrap;
 }
+.shell-view { min-height: 0; flex: 1 1 0; flex-direction: column; }
+.shell-view:not([hidden]) { display: flex; }
+.shell-output {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: auto;
+  padding: 10px 12px;
+  color: #d4d4d8;
+  font: 11px/1.65 "SFMono-Regular", Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.shell-command { color: #78d9a2; }
+.shell-form {
+  flex: 0 0 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--border-soft);
+  background: #0e0e11;
+  font: 11px "SFMono-Regular", Consolas, monospace;
+}
+.shell-prompt { flex: 0 0 auto; color: var(--green); }
+.shell-form input {
+  flex: 1 1 auto;
+  width: 0;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+.shell-form button {
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  border: 1px solid #2d6c50;
+  border-radius: 5px;
+  background: #163426;
+  color: #74dda6;
+  cursor: pointer;
+}
 .muted { color: #71717a; }
 .console-error { color: #fb7185; }
 .console-success { color: var(--green); }

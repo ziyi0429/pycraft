@@ -1,10 +1,16 @@
+import { VirtualShell } from "./shell.mjs";
+
 const codeEditor = document.getElementById("codeEditor");
-const appScriptUrl = document.currentScript.src;
+const appScriptUrl = import.meta.url;
 const lineNumbers = document.getElementById("lineNumbers");
 const runButton = document.getElementById("runButton");
 const consoleOutput = document.getElementById("consoleOutput");
 const consoleStatus = document.getElementById("consoleStatus");
 const consoleView = document.getElementById("consoleView");
+const shellView = document.getElementById("shellView");
+const shellOutput = document.getElementById("shellOutput");
+const shellInput = document.getElementById("shellInput");
+const shellPrompt = document.getElementById("shellPrompt");
 const chatView = document.getElementById("chatView");
 const promptInput = document.getElementById("promptInput");
 const chatMessages = document.getElementById("chatMessages");
@@ -13,8 +19,11 @@ const fileDot = document.querySelector(".file-dot");
 const sendButton = document.getElementById("sendPrompt");
 const MODEL_ID = "onnx-community/Qwen3-0.6B-ONNX";
 let storageWarningShown = false;
+let virtualShell;
 let modelWorker;
 let requestId = 0;
+const shellHistory = [];
+let shellHistoryIndex = 0;
 const pendingRequests = new Map();
 const conversation = [{
   role: "system",
@@ -70,6 +79,10 @@ function updateLines() {
   lineNumbers.scrollTop = codeEditor.scrollTop;
   fileDot.classList.add("changed");
   writeStorage("pycraft-code", codeEditor.value);
+  if (virtualShell) {
+    virtualShell.ensureFile("main.py", codeEditor.value);
+    saveVirtualShell();
+  }
 }
 
 codeEditor.addEventListener("input", updateLines);
@@ -92,62 +105,115 @@ codeEditor.addEventListener("keydown", (event) => {
 
 const savedCode = readStorage("pycraft-code");
 if (savedCode) codeEditor.value = savedCode;
+let shellSnapshot;
+try {
+  const savedShell = readStorage("pycraft-shell");
+  shellSnapshot = savedShell ? JSON.parse(savedShell) : undefined;
+} catch {
+  showToast("终端文件记录损坏，已创建新的虚拟工作区");
+}
+virtualShell = new VirtualShell(shellSnapshot);
+const mainFilePath = virtualShell.resolve("main.py");
+if (virtualShell.files.has(mainFilePath)) {
+  codeEditor.value = virtualShell.files.get(mainFilePath);
+} else {
+  virtualShell.ensureFile(mainFilePath, codeEditor.value);
+}
 updateLines();
 fileDot.classList.remove("changed");
 
-function runCode() {
+function saveVirtualShell() {
+  if (virtualShell) writeStorage("pycraft-shell", JSON.stringify(virtualShell.snapshot()));
+}
+
+function executePython(code, callbacks = {}) {
+  return new Promise((resolve, reject) => {
+    let stdout = "";
+    let stderr = "";
+    let ready = false;
+    let timeout;
+    let worker;
+    const started = performance.now();
+    let settled = false;
+
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      worker?.terminate();
+      resolve({ stdout, stderr, ...result, elapsed: Math.round(performance.now() - started) });
+    };
+
+    try {
+      worker = new Worker(new URL("pyodide-worker.js", appScriptUrl));
+      timeout = setTimeout(() => {
+        finish({
+          exitCode: 124,
+          stderr: `${stderr}${ready ? "\n执行超时（最多 8 秒）" : "\nPython 运行时加载超时"}`,
+        });
+      }, 90_000);
+      worker.onmessage = ({ data }) => {
+        if (data.type === "ready") {
+          ready = true;
+          callbacks.onStatus?.("正在执行 Python…");
+          clearTimeout(timeout);
+          timeout = setTimeout(() => finish({
+            exitCode: 124,
+            stderr: `${stderr}\n执行超时（最多 8 秒）`,
+          }), 8_000);
+        } else if (data.type === "stdout") {
+          stdout += data.text;
+          callbacks.onStdout?.(data.text);
+        } else if (data.type === "stderr") {
+          stderr += data.text;
+          callbacks.onStderr?.(data.text);
+        } else if (data.type === "done") {
+          finish({ exitCode: data.exitCode, stderr: data.error ? `${stderr}${data.error}` : stderr });
+        }
+      };
+      worker.onerror = (event) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        worker?.terminate();
+        reject(new Error(event.message || "无法启动 Python 运行时"));
+      };
+      worker.postMessage({ code });
+    } catch (error) {
+      clearTimeout(timeout);
+      worker?.terminate();
+      reject(error);
+    }
+  });
+}
+
+async function runCode() {
   runButton.classList.add("running");
   runButton.querySelector("span").textContent = "运行中";
   consoleStatus.textContent = "正在启动 Python...";
   consoleOutput.innerHTML = '<span class="muted">正在加载浏览器内 Python 运行时（首次使用需要下载）...</span>';
   showPanel("console");
 
-  let stdout = "";
-  let stderr = "";
-  let ready = false;
-  const started = performance.now();
-  let timeout;
-  let worker;
-
-  const finish = (exitCode, error = "") => {
-    clearTimeout(timeout);
-    worker?.terminate();
+  try {
+    const result = await executePython(codeEditor.value, {
+      onStatus: (status) => {
+        consoleStatus.textContent = status;
+        consoleOutput.innerHTML = '<span class="muted">$ python main.py</span>';
+      },
+    });
     let html = '<span class="muted">$ python main.py</span>';
-    if (stdout) html += `\n${escapeHtml(stdout)}`;
-    if (stderr || error) html += `\n<span class="console-error">${escapeHtml([stderr, error].filter(Boolean).join("\n"))}</span>`;
-    html += `\n\n<span class="${exitCode === 0 ? "console-success" : "console-error"}">进程退出，代码 ${exitCode} · ${Math.round(performance.now() - started)} ms</span>`;
+    if (result.stdout) html += `\n${escapeHtml(result.stdout)}`;
+    if (result.stderr) html += `\n<span class="console-error">${escapeHtml(result.stderr)}</span>`;
+    html += `\n\n<span class="${result.exitCode === 0 ? "console-success" : "console-error"}">进程退出，代码 ${result.exitCode} · ${result.elapsed} ms</span>`;
     consoleOutput.innerHTML = html;
-    consoleStatus.textContent = exitCode === 0 ? "运行成功" : "运行失败";
+    consoleStatus.textContent = result.exitCode === 0 ? "运行成功" : "运行失败";
+  } catch (error) {
+    consoleOutput.innerHTML = `<span class="console-error">${escapeHtml(error.message)}</span>`;
+    consoleStatus.textContent = "执行失败";
+  } finally {
     runButton.classList.remove("running");
     runButton.querySelector("span").textContent = "运行";
     fileDot.classList.remove("changed");
-  };
-
-  try {
-    worker = new Worker(new URL("pyodide-worker.js", appScriptUrl));
-    timeout = setTimeout(() => {
-      finish(124, ready ? "执行超时（最多 8 秒）" : "Python 运行时加载超时，请检查网络后重试");
-    }, 90_000);
-    worker.onmessage = (event) => {
-      const message = event.data;
-      if (message.type === "ready") {
-        ready = true;
-        consoleStatus.textContent = "正在执行...";
-        consoleOutput.innerHTML = '<span class="muted">$ python main.py</span>';
-        clearTimeout(timeout);
-        timeout = setTimeout(() => finish(124, "执行超时（最多 8 秒）"), 8_000);
-      } else if (message.type === "stdout") {
-        stdout += message.text;
-      } else if (message.type === "stderr") {
-        stderr += message.text;
-      } else if (message.type === "done") {
-        finish(message.exitCode, message.error || "");
-      }
-    };
-    worker.onerror = (event) => finish(1, event.message || "无法启动 Python 运行时");
-    worker.postMessage({ code: codeEditor.value });
-  } catch (error) {
-    finish(1, error.message);
   }
 }
 
@@ -163,11 +229,97 @@ function showPanel(name) {
     tab.classList.toggle("active", tab.dataset.output === name);
   });
   consoleView.hidden = name !== "console";
+  shellView.hidden = name !== "shell";
   chatView.hidden = name !== "chat";
 }
 
 document.querySelectorAll(".panel-tab").forEach((tab) => {
   tab.addEventListener("click", () => showPanel(tab.dataset.output));
+});
+
+function appendShellLine(text, className = "") {
+  const line = document.createElement("div");
+  if (className) line.className = className;
+  line.textContent = text;
+  shellOutput.append(line);
+  shellOutput.scrollTop = shellOutput.scrollHeight;
+  return line;
+}
+
+function syncMainFileToEditor() {
+  const code = virtualShell.files.get("/workspace/main.py");
+  if (code === undefined || codeEditor.value === code) return;
+  codeEditor.value = code;
+  updateLines();
+  fileDot.classList.remove("changed");
+}
+
+async function executeShellPython(code) {
+  const statusLine = appendShellLine("准备 Python 运行时…", "muted");
+  const outputLine = appendShellLine("");
+  const result = await executePython(code, {
+    onStatus: (status) => { statusLine.textContent = status; },
+    onStdout: (text) => { outputLine.textContent += text; },
+    onStderr: (text) => { outputLine.textContent += text; outputLine.className = "console-error"; },
+  });
+  statusLine.textContent = `Python 退出，代码 ${result.exitCode} · ${result.elapsed} ms`;
+  statusLine.className = result.exitCode === 0 ? "console-success" : "console-error";
+  if (result.stderr && !outputLine.textContent.includes(result.stderr)) {
+    outputLine.textContent += result.stderr;
+  }
+  appendShellLine("", "muted");
+}
+
+async function runShellCommand() {
+  const line = shellInput.value.trim();
+  if (!line) return;
+
+  shellHistory.push(line);
+  shellHistoryIndex = shellHistory.length;
+  appendShellLine(`${virtualShell.prompt()} ${line}`, "shell-command");
+  shellInput.value = "";
+  shellInput.disabled = true;
+
+  try {
+    const result = virtualShell.execute(line);
+    if (result.clear) shellOutput.replaceChildren();
+    else if (result.output) appendShellLine(result.output);
+
+    if (result.runPython) {
+      saveVirtualShell();
+      await executeShellPython(result.runPython.code);
+    }
+
+    syncMainFileToEditor();
+    saveVirtualShell();
+    shellPrompt.textContent = virtualShell.prompt();
+  } catch (error) {
+    appendShellLine(`bash: ${error.message}`, "console-error");
+  } finally {
+    shellInput.disabled = false;
+    shellInput.focus();
+    shellOutput.scrollTop = shellOutput.scrollHeight;
+  }
+}
+
+document.getElementById("shellForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  runShellCommand();
+});
+shellInput.addEventListener("keydown", (event) => {
+  if (event.key === "ArrowUp") {
+    event.preventDefault();
+    shellHistoryIndex = Math.max(0, shellHistoryIndex - 1);
+    shellInput.value = shellHistory[shellHistoryIndex] || "";
+  } else if (event.key === "ArrowDown") {
+    event.preventDefault();
+    shellHistoryIndex = Math.min(shellHistory.length, shellHistoryIndex + 1);
+    shellInput.value = shellHistory[shellHistoryIndex] || "";
+  }
+});
+document.getElementById("clearShell").addEventListener("click", () => {
+  shellOutput.replaceChildren();
+  shellInput.focus();
 });
 
 function getModelWorker() {
