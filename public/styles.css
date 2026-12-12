@@ -312,7 +312,8 @@ button { color: inherit; }
   font-size: 16px;
 }
 
-.console-view { height: calc(100% - 38px); display: flex; flex-direction: column; }
+.console-view { height: calc(100% - 38px); flex-direction: column; }
+.console-view:not([hidden]) { display: flex; }
 .console-toolbar {
   height: 34px;
   display: flex;
